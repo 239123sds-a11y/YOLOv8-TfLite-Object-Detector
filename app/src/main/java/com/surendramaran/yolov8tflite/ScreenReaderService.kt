@@ -1,4 +1,4 @@
-
+package com.surendramaran.yolov8tflite
 import android.app.*
 import android.content.Context
 import android.content.Intent
