@@ -142,3 +142,34 @@ class ScreenReaderService : Service(), Detector.DetectorListener {
 
     override fun onBind(intent: Intent?): IBinder? = null;
 }
+    override fun onCreate() {
+        super.onCreate();
+        startForegroundNotification();
+
+        try {
+            backgroundThread = HandlerThread("WildRiftAIThread").apply { start() };
+            backgroundHandler = Handler(backgroundThread.looper);
+
+            detector = Detector(this, Constants.MODEL_PATH, Constants.LABELS_PATH, this);
+
+            windowManager = getSystemService(WINDOW_SERVICE) as WindowManager;
+            overlayView = OverlayView(this, null);
+
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                else
+                    WindowManager.LayoutParams.TYPE_PHONE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                        WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            );
+            windowManager.addView(overlayView, params);
+        } catch (e: Exception) {
+            android.widget.Toast.makeText(this, "Error IA: ${e.message}", android.widget.Toast.LENGTH_LONG).show();
+            stopSelf();
+        }
+    }
