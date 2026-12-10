@@ -124,7 +124,8 @@ class ScreenReaderService : Service(), Detector.DetectorListener {
         val channelId = "wildrift_overlay";
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(channelId, "Filtro Wild Rift", NotificationManager.IMPORTANCE_LOW);
-            getSystemService(NotificationManager.class.java).createNotificationChannel(channel);
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager;
+            manager.createNotificationChannel(channel);
         }
         val notification = Notification.Builder(this, channelId)
             .setContentTitle("Filtro IA Activo")
