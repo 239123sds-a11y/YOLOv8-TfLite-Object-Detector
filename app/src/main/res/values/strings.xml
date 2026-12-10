@@ -1,4 +1,4 @@
 <resources>
-    <string name="app_name">application</string>
+    <string name="app_name">yolov8tflite</string>
     <string name="gpu">GPU</string>
 </resources>
