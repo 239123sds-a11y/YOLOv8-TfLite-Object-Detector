@@ -14,6 +14,7 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
 import android.view.WindowManager;
+import android.widget.Toast;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 class ScreenReaderService : Service(), Detector.DetectorListener {
@@ -25,7 +26,6 @@ class ScreenReaderService : Service(), Detector.DetectorListener {
     private lateinit var windowManager: WindowManager;
     private lateinit var overlayView: OverlayView;
 
-    // Hilo secundario y candado para que el celular NUNCA se congele
     private lateinit var backgroundThread: HandlerThread;
     private lateinit var backgroundHandler: Handler;
     private val isProcessing = AtomicBoolean(false);
@@ -34,27 +34,32 @@ class ScreenReaderService : Service(), Detector.DetectorListener {
         super.onCreate();
         startForegroundNotification();
 
-        backgroundThread = HandlerThread("WildRiftAIThread").apply { start() };
-        backgroundHandler = Handler(backgroundThread.looper);
+        try {
+            backgroundThread = HandlerThread("WildRiftAIThread").apply { start() };
+            backgroundHandler = Handler(backgroundThread.looper);
 
-        detector = Detector(this, Constants.MODEL_PATH, Constants.LABELS_PATH, this);
+            detector = Detector(this, Constants.MODEL_PATH, Constants.LABELS_PATH, this);
 
-        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager;
-        overlayView = OverlayView(this, null);
+            windowManager = getSystemService(WINDOW_SERVICE) as WindowManager;
+            overlayView = OverlayView(this, null);
 
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            else
-                WindowManager.LayoutParams.TYPE_PHONE,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
-        );
-        windowManager.addView(overlayView, params);
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                else
+                    WindowManager.LayoutParams.TYPE_PHONE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                        WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            );
+            windowManager.addView(overlayView, params);
+        } catch (e: Exception) {
+            Toast.makeText(this, "Error IA: ${e.message}", Toast.LENGTH_LONG).show();
+            stopSelf();
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -62,7 +67,6 @@ class ScreenReaderService : Service(), Detector.DetectorListener {
         val data: Intent = intent.getParcelableExtra("DATA") ?: return START_NOT_STICKY;
 
         val metrics = resources.displayMetrics;
-        // Escala al 40% para lectura ultrarrápida sin consumir RAM de Wild Rift
         val width = (metrics.widthPixels * 0.4f).toInt();
         val height = (metrics.heightPixels * 0.4f).toInt();
         val density = metrics.densityDpi;
@@ -80,7 +84,6 @@ class ScreenReaderService : Service(), Detector.DetectorListener {
         imageReader?.setOnImageAvailableListener({ reader ->
             val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener;
 
-            // Si la IA sigue ocupada con el cuadro anterior, soltar este para no colgar la app
             if (!isProcessing.compareAndSet(false, true)) {
                 image.close();
                 return@setOnImageAvailableListener;
@@ -121,7 +124,7 @@ class ScreenReaderService : Service(), Detector.DetectorListener {
         val channelId = "wildrift_overlay";
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(channelId, "Filtro Wild Rift", NotificationManager.IMPORTANCE_LOW);
-            getSystemService(NotificationManager::class.java).createNotificationChannel(channel);
+            getSystemService(NotificationManager.class.java).createNotificationChannel(channel);
         }
         val notification = Notification.Builder(this, channelId)
             .setContentTitle("Filtro IA Activo")
@@ -133,43 +136,12 @@ class ScreenReaderService : Service(), Detector.DetectorListener {
 
     override fun onDestroy() {
         super.onDestroy();
-        backgroundThread.quitSafely();
-        windowManager.removeView(overlayView);
+        if (::backgroundThread.isInitialized) backgroundThread.quitSafely();
+        if (::overlayView.isInitialized) windowManager.removeView(overlayView);
         virtualDisplay?.release();
         mediaProjection?.stop();
-        detector.close();
+        if (::detector.isInitialized) detector.close();
     }
 
     override fun onBind(intent: Intent?): IBinder? = null;
 }
-    override fun onCreate() {
-        super.onCreate();
-        startForegroundNotification();
-
-        try {
-            backgroundThread = HandlerThread("WildRiftAIThread").apply { start() };
-            backgroundHandler = Handler(backgroundThread.looper);
-
-            detector = Detector(this, Constants.MODEL_PATH, Constants.LABELS_PATH, this);
-
-            windowManager = getSystemService(WINDOW_SERVICE) as WindowManager;
-            overlayView = OverlayView(this, null);
-
-            val params = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT,
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                else
-                    WindowManager.LayoutParams.TYPE_PHONE,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                        WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                PixelFormat.TRANSLUCENT
-            );
-            windowManager.addView(overlayView, params);
-        } catch (e: Exception) {
-            android.widget.Toast.makeText(this, "Error IA: ${e.message}", android.widget.Toast.LENGTH_LONG).show();
-            stopSelf();
-        }
-    }
