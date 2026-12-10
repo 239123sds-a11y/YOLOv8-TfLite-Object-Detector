@@ -7,6 +7,10 @@ import android.view.View;
 
 class OverlayView(context: Context?, attrs: AttributeSet?) : View(context, attrs) {
 
+    init {
+        setWillNotDraw(false);
+    }
+
     private var currentFrame: Bitmap? = null;
     private var maskBitmap: Bitmap? = null;
     private val hueAngle = 120f;
@@ -37,9 +41,9 @@ class OverlayView(context: Context?, attrs: AttributeSet?) : View(context, attrs
         val frame = currentFrame;
         val mask = maskBitmap;
 
-        // Indicador en esquina superior izquierda (Verde = Campeón detectado | Rojo = Buscando)
+        // Círculo más grande (radio 25) y más centrado (x=100, y=100) para que no lo tape la cámara frontal o muesca del celular
         statusPaint.color = if (mask != null) Color.GREEN else Color.RED;
-        canvas.drawCircle(40f, 40f, 15f, statusPaint);
+        canvas.drawCircle(100f, 100f, 25f, statusPaint);
 
         if (frame == null || mask == null) return;
 
